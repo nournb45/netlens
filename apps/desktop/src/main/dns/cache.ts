@@ -1,6 +1,6 @@
 import type { DnsCacheEntry, DnsCacheStats, DnsLookupResult, DnsRecordType } from '@shared/types'
 import { resolveHostsOverride } from './hosts'
-import { describeCurrentServer, queryRecordType } from './resolver'
+import { describeCurrentServer, lookupViaSystem, queryRecordType } from './resolver'
 
 /**
  * Cache DNS applicatif avec TTL — c'est la pièce pédagogique centrale du
@@ -73,7 +73,22 @@ export async function lookupWithCache(
 
   missCount++
   try {
-    const records = await queryRecordType(hostname, type)
+    let records = await queryRecordType(hostname, type)
+    let server = describeCurrentServer()
+
+    // 2. Repli sur le résolveur du SYSTÈME si la requête DNS pure n'a rien
+    // donné pour une adresse IPv4. Indispensable : des noms comme
+    // « localhost » (ou toute entrée du fichier hosts de Windows/Linux)
+    // n'existent dans aucun serveur DNS — seul dns.lookup() les trouve.
+    // Voir le commentaire détaillé de lookupViaSystem() dans resolver.ts.
+    if (records.length === 0 && type === 'A') {
+      const systemAddress = await lookupViaSystem(hostname)
+      if (systemAddress) {
+        records = [{ type: 'A', value: systemAddress }]
+        server = 'résolveur système (hosts)'
+      }
+    }
+
     const ttlSeconds =
       records.length > 0 && records.every((r) => typeof r.ttl === 'number')
         ? Math.min(...records.map((r) => r.ttl as number))
@@ -81,7 +96,7 @@ export async function lookupWithCache(
     store.set(key, { records, cachedAt: Date.now(), ttlSeconds: Math.max(ttlSeconds, 1) })
     return {
       hostname,
-      server: describeCurrentServer(),
+      server,
       resolutionMs: Math.round((performance.now() - start) * 100) / 100,
       fromCache: false,
       records,

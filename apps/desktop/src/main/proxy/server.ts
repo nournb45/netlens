@@ -272,10 +272,21 @@ async function forwardToOrigin(
         headers: forwardHeaders,
         // On force la connexion vers l'IP déjà résolue par notre cache DNS,
         // pour éviter une seconde résolution redondante côté Node.
-        lookup: (_hostname, _opts, cb) => {
-          if (dnsResult.records.length > 0) cb(null, dnsResult.records[0].value, 4)
-          else cb(new Error('DNS: aucun enregistrement A'), '', 4)
-        }
+        //
+        // Attention (piège Node ≥ 18) : depuis l'arrivée de l'option
+        // `autoSelectFamily`, net.connect appelle cette fonction avec
+        // `{ all: true }` et attend alors un TABLEAU d'adresses. Si on lui
+        // renvoie une simple chaîne dans ce cas, Node lit `adresses[0].address`
+        // sur une chaîne et échoue avec « Invalid IP address: undefined ».
+        lookup: ((hostname: string, opts: { all?: boolean }, cb: CallableFunction) => {
+          const address = dnsResult.records[0]?.value
+          if (!address) {
+            cb(new Error(`DNS : aucune adresse IPv4 pour ${hostname}`))
+            return
+          }
+          if (opts?.all) cb(null, [{ address, family: 4 }])
+          else cb(null, address, 4)
+        }) as unknown as http.RequestOptions['lookup']
       }
 
   // Latence simulée : appliquée avant d'ouvrir la connexion vers l'origine,
@@ -611,7 +622,13 @@ export function startProxyServer(port: number): http.Server {
   server.on('connect', (req, clientSocket, head) => {
     handleConnectTunnel(req, clientSocket as net.Socket, head as Buffer)
   })
-  server.listen(port)
+  // On écoute UNIQUEMENT sur la boucle locale (127.0.0.1), jamais sur
+  // 0.0.0.0/:: : sans cette précision, Node écouterait sur toutes les
+  // interfaces réseau et n'importe quelle machine du réseau local pourrait
+  // configurer NetLens comme proxy et naviguer à travers ce poste
+  // (« open proxy »). Le proxy n'a besoin d'être joignable que par
+  // l'application elle-même, donc la boucle locale suffit.
+  server.listen(port, '127.0.0.1')
   return server
 }
 

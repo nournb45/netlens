@@ -1,4 +1,4 @@
-import { Resolver } from 'node:dns'
+import { Resolver, lookup as systemLookup } from 'node:dns'
 import type { DnsRecord, DnsRecordType, DnsServerOption } from '@shared/types'
 
 /**
@@ -109,4 +109,27 @@ export function queryRecordType(hostname: string, type: DnsRecordType): Promise<
 export async function resolveIpv4(hostname: string): Promise<string | null> {
   const records = await queryRecordType(hostname, 'A')
   return records[0]?.value ?? null
+}
+
+/**
+ * Résolution "système" (dns.lookup), à ne pas confondre avec la résolution
+ * DNS pure (dns.resolve) utilisée plus haut — c'est une distinction
+ * importante du cours :
+ *
+ *  - dns.resolve4() envoie une VRAIE requête DNS sur le réseau, à un
+ *    serveur DNS précis. Il ignore totalement le fichier hosts du système.
+ *  - dns.lookup() reproduit ce que fait n'importe quelle application
+ *    (navigateur, curl...) : il interroge le résolveur du système
+ *    d'exploitation, qui consulte D'ABORD le fichier hosts, puis le DNS.
+ *
+ * Conséquence concrète : des noms comme « localhost » n'existent dans
+ * AUCUN serveur DNS — ils ne vivent que dans le fichier hosts de l'OS.
+ * Sans ce repli, toute navigation vers http://localhost:8081 échouerait.
+ */
+export function lookupViaSystem(hostname: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    systemLookup(hostname, { family: 4 }, (err, address) => {
+      resolve(err ? null : address)
+    })
+  })
 }

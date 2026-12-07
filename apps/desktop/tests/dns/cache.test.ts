@@ -7,7 +7,8 @@ vi.mock('@main/dns/resolver', () => ({
   queryRecordType: vi.fn(async (_hostname: string, _type: string) => [
     { type: 'A', value: '203.0.113.10', ttl: 1 }
   ]),
-  describeCurrentServer: () => 'test-server'
+  describeCurrentServer: () => 'test-server',
+  lookupViaSystem: vi.fn(async () => null)
 }))
 vi.mock('@main/dns/hosts', () => ({
   resolveHostsOverride: () => null
