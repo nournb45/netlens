@@ -1,0 +1,14 @@
+# Configuration CoreDNS du laboratoire NetLens.
+# Le plugin "hosts" résout les domaines fictifs *.lab vers les adresses IP
+# fixes des conteneurs (définies dans docker-compose.yml) ; tout le reste
+# (domaines réels) est transmis (forward) à des résolveurs publics, pour
+# que le lab n'empêche pas de naviguer sur internet si on l'utilise comme
+# serveur DNS "lab" dans NetLens.
+.:53 {
+    hosts /etc/coredns/zones.db {
+        fallthrough
+    }
+    forward . 1.1.1.1 8.8.8.8
+    log
+    errors
+}

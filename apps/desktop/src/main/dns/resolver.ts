@@ -15,8 +15,10 @@ const DNS_SERVERS: Record<DnsServerOption, string[] | null> = {
   system: null,
   google: ['8.8.8.8', '8.8.4.4'],
   cloudflare: ['1.1.1.1', '1.0.0.1'],
-  // DNS du laboratoire Docker (CoreDNS), résout les domaines *.lab
-  lab: ['127.0.0.1']
+  // DNS du laboratoire Docker (CoreDNS), résout les domaines *.lab.
+  // Port 5300 (et non 53) pour éviter tout conflit avec un résolveur
+  // système déjà présent sur la machine hôte.
+  lab: ['127.0.0.1:5300']
 }
 
 let currentServerOption: DnsServerOption = 'system'

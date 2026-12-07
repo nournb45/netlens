@@ -87,7 +87,7 @@ export function buildHomeDashboardHtml(): string {
       <div class="quick">
         <a href="http://localhost:8081/">Apache (lab)</a>
         <a href="http://localhost:8082/">Nginx (lab)</a>
-        <a href="http://shop.lab/">shop.lab</a>
+        <a href="http://shop.lab:8083/">shop.lab</a>
       </div>
       <h2 style="margin-top:20px">Raccourcis</h2>
       <ul>

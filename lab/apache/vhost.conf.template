@@ -1,0 +1,36 @@
+# ==============================================================================
+# VirtualHost de démonstration — instance __INSTANCE_NAME__
+# ==============================================================================
+<VirtualHost *:80>
+  ServerName apache.lab
+  DocumentRoot "/usr/local/apache2/htdocs"
+
+  # En-tête ajouté à CHAQUE réponse : permet de voir, dans l'inspecteur
+  # NetLens, quelle instance Apache (apache1 ou apache2) a répondu —
+  # très utile pour observer le load balancing fait par Nginx (scénario 4).
+  Header always set X-Served-By "__INSTANCE_NAME__"
+
+  # --- Cache HTTP (mod_expires) ----------------------------------------------
+  # Ces règles donnent un exemple concret de Cache-Control calculé par le
+  # serveur selon le type de fichier — à comparer avec le cache de NetLens.
+  <IfModule expires_module>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 hours"
+    ExpiresByType application/javascript "access plus 1 hours"
+    ExpiresByType image/png "access plus 1 days"
+    ExpiresByType image/jpeg "access plus 1 days"
+    ExpiresByType text/html "access plus 30 seconds"
+  </IfModule>
+
+  # --- Zone protégée par authentification HTTP Basic -------------------------
+  # Identifiants de démonstration : etudiant / netlens (voir ../.htpasswd)
+  <Directory "/usr/local/apache2/htdocs/prive">
+    AuthType Basic
+    AuthName "Zone reservee NetLens"
+    AuthUserFile /usr/local/apache2/conf/.htpasswd
+    Require valid-user
+  </Directory>
+
+  ErrorLog /proc/self/fd/2
+  CustomLog /proc/self/fd/1 combined
+</VirtualHost>

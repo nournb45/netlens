@@ -1,0 +1,89 @@
+# ==============================================================================
+# Laboratoire Docker NetLens
+# ------------------------------------------------------------------------------
+# Un seul `docker compose up --build` démarre toute la plateforme de
+# démonstration utilisée pendant la soutenance :
+#   - apache1 / apache2 : deux instances identiques d'Apache (démo de
+#     VirtualHosts, mod_headers, mod_expires, authentification Basic)
+#   - nginx             : sert un site statique ET fait office de reverse
+#     proxy avec cache (proxy_cache) devant les deux Apache, avec load
+#     balancing et rate limiting
+#   - dns               : serveur DNS CoreDNS qui résout les domaines
+#     fictifs *.lab vers les conteneurs du lab
+#   - cookie-api        : petite API Node qui pose des cookies de session
+#     et de panier, pour tester le gestionnaire de cookies de NetLens
+# ==============================================================================
+services:
+  # apache1 est à la fois backend du load balancing Nginx ET exposé
+  # directement sur le port hôte 8081, pour comparer les en-têtes bruts
+  # d'Apache avec ceux renvoyés par Nginx devant lui (voir scénario 2).
+  apache1:
+    build:
+      context: ./apache
+      args:
+        INSTANCE_NAME: apache1
+    container_name: netlens-apache1
+    ports:
+      - '8081:80'
+    volumes:
+      - ./sites/apache-site:/usr/local/apache2/htdocs:ro
+    networks:
+      lab:
+        ipv4_address: 172.28.0.11
+
+  apache2:
+    build:
+      context: ./apache
+      args:
+        INSTANCE_NAME: apache2
+    container_name: netlens-apache2
+    volumes:
+      - ./sites/apache-site:/usr/local/apache2/htdocs:ro
+    networks:
+      lab:
+        ipv4_address: 172.28.0.12
+
+  nginx:
+    build: ./nginx
+    container_name: netlens-nginx
+    depends_on:
+      - apache1
+      - apache2
+    ports:
+      - '8082:80'
+    volumes:
+      - ./sites/nginx-site:/usr/share/nginx/html:ro
+    networks:
+      lab:
+        ipv4_address: 172.28.0.21
+
+  dns:
+    image: coredns/coredns:1.11.3
+    container_name: netlens-dns
+    command: ['-conf', '/etc/coredns/Corefile']
+    volumes:
+      - ./dns/Corefile:/etc/coredns/Corefile:ro
+      - ./dns/zones.db:/etc/coredns/zones.db:ro
+    ports:
+      - '5300:53/udp'
+      - '5300:53/tcp'
+    networks:
+      lab:
+        ipv4_address: 172.28.0.53
+
+  cookie-api:
+    build: ./api
+    container_name: netlens-cookie-api
+    ports:
+      - '8083:3000'
+    networks:
+      lab:
+        ipv4_address: 172.28.0.31
+
+networks:
+  lab:
+    name: netlens-lab
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

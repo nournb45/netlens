@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8" /><title>Site de démonstration — Nginx (lab NetLens)</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0B0E14;color:#E5E7EB;display:flex;align-items:center;
+    justify-content:center;min-height:100vh;margin:0}
+  .card{background:#131722;border:1px solid #262C3D;border-radius:12px;padding:40px 48px;max-width:600px}
+  h1{color:#22D3EE} code{background:#1A1F2E;padding:2px 6px;border-radius:6px;color:#3B82F6}
+  a{color:#22D3EE}
+</style></head>
+<body>
+  <main class="card">
+    <h1>🌀 Nginx</h1>
+    <p>Ce site statique est servi directement par Nginx (sans passer par Apache).</p>
+    <ul>
+      <li><a href="/apache/">/apache/</a> — reverse proxy AVEC CACHE devant Apache
+        (observez l'en-tête <code>X-Cache-Status</code> : MISS puis HIT au rechargement).</li>
+      <li>Rechargez <a href="/apache/">/apache/</a> plusieurs fois rapidement pour voir
+        l'alternance <code>X-Served-By: apache1</code> / <code>apache2</code> (load balancing),
+        ou pour déclencher la limitation de débit (5 requêtes/s).</li>
+    </ul>
+  </main>
+</body>
+</html>

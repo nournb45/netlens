@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Site de démonstration — Apache (lab NetLens)</title>
+  <link rel="stylesheet" href="/assets/style.css" />
+</head>
+<body>
+  <main class="card">
+    <h1>🪶 Apache HTTP Server</h1>
+    <p>Ce site est servi directement par une instance Apache du laboratoire NetLens.</p>
+    <ul>
+      <li>Observez l'en-tête <code>Server</code> dans l'inspecteur NetLens.</li>
+      <li>L'en-tête <code>X-Served-By</code> indique quelle instance (apache1/apache2) a répondu.</li>
+      <li>Les fichiers CSS/JS sont servis avec <code>Cache-Control</code> grâce à <code>mod_expires</code>.</li>
+      <li><a href="/prive/">Zone protégée</a> (authentification HTTP Basic : etudiant / netlens)</li>
+      <li><a href="/page-inexistante">Lien cassé</a> (pour observer la page d'erreur 404)</li>
+    </ul>
+  </main>
+  <script src="/assets/script.js"></script>
+</body>
+</html>

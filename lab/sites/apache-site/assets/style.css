@@ -1,0 +1,32 @@
+/* Feuille de style du site de démonstration Apache — mise en cache 1h
+   (voir ExpiresByType dans vhost.conf.template) : rechargez la page dans
+   NetLens et observez le badge HIT dans l'explorateur de cache. */
+body {
+  font-family: system-ui, sans-serif;
+  background: #0b0e14;
+  color: #e5e7eb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  margin: 0;
+}
+.card {
+  background: #131722;
+  border: 1px solid #262c3d;
+  border-radius: 12px;
+  padding: 40px 48px;
+  max-width: 560px;
+}
+h1 {
+  color: #3b82f6;
+}
+code {
+  background: #1a1f2e;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: #22d3ee;
+}
+a {
+  color: #22d3ee;
+}
