@@ -101,6 +101,7 @@ Les exécutables sont générés dans `apps/desktop/release/`.
 
 ## Documentation complémentaire
 
+- [`EXPLICATION.md`](docs/EXPLICATION.md) — **explication pédagogique complète** en 10 parties (architecture, Docker, déploiement, soutenance, 41 questions/réponses).
 - [`RAPPORT.md`](docs/RAPPORT.md) — rapport de projet complet (architecture,
   notions du cours, difficultés rencontrées).
 - [`DEMO.md`](docs/DEMO.md) — script de démonstration de 10 minutes.

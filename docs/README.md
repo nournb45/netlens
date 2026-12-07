@@ -101,6 +101,10 @@ Les exécutables sont générés dans `apps/desktop/release/`.
 
 ## Documentation complémentaire
 
+- [`EXPLICATION.md`](EXPLICATION.md) — **explication pédagogique complète** en
+  10 parties : ce qu'est NetLens, architecture, technologies, Docker expliqué
+  depuis zéro, liens avec le cours, déploiement, analyse de bout en bout,
+  sécurité, plan de soutenance et 41 questions/réponses de préparation.
 - [`RAPPORT.md`](RAPPORT.md) — rapport de projet complet (architecture,
   notions du cours, difficultés rencontrées).
 - [`DEMO.md`](DEMO.md) — script de démonstration de 10 minutes.
