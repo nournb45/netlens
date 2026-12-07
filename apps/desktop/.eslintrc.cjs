@@ -17,6 +17,10 @@ module.exports = {
   rules: {
     '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
     'react/react-in-jsx-scope': 'off',
-    'react/prop-types': 'off'
+    'react/prop-types': 'off',
+    // Contenu de l'interface rédigé en français : les apostrophes
+    // (l'utilisateur, d'adresse...) sont légitimes et nombreuses, cette
+    // règle produirait plus de bruit que de valeur ici.
+    'react/no-unescaped-entities': 'off'
   }
 }

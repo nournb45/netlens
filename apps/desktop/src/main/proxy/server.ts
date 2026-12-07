@@ -240,45 +240,49 @@ interface UpstreamResult {
 /** Envoie la requête au serveur d'origine (ou à un proxy amont si configuré)
  * et attend la réponse complète (voir note sur la mise en mémoire tampon
  * dans docs/RAPPORT.md : simplification volontaire pour un outil pédagogique). */
-function forwardToOrigin(
+async function forwardToOrigin(
   method: string,
   targetUrl: URL,
   headers: Record<string, string>,
   clientReq: IncomingMessage
 ): Promise<UpstreamResult> {
-  return new Promise(async (resolve) => {
-    const t0 = Date.now()
-    const dnsResult = await cachedResolveIpv4(targetUrl.hostname)
-    const tDns = Date.now()
+  const t0 = Date.now()
+  const dnsResult = await cachedResolveIpv4(targetUrl.hostname)
+  const tDns = Date.now()
 
-    const useUpstream = runtimeSettings.mode === 'upstream' && runtimeSettings.upstreamUrl
-    const upstreamUrl = useUpstream ? new URL(runtimeSettings.upstreamUrl as string) : null
+  const useUpstream = runtimeSettings.mode === 'upstream' && runtimeSettings.upstreamUrl
+  const upstreamUrl = useUpstream ? new URL(runtimeSettings.upstreamUrl as string) : null
 
-    const forwardHeaders: Record<string, string> = { ...headers, host: targetUrl.host }
-    delete (forwardHeaders as Record<string, string>)['proxy-connection']
+  const forwardHeaders: Record<string, string> = { ...headers, host: targetUrl.host }
+  delete (forwardHeaders as Record<string, string>)['proxy-connection']
 
-    const options: http.RequestOptions = useUpstream
-      ? {
-          host: upstreamUrl!.hostname,
-          port: upstreamUrl!.port ? Number(upstreamUrl!.port) : 80,
-          method,
-          path: targetUrl.toString(),
-          headers: forwardHeaders
+  const options: http.RequestOptions = useUpstream
+    ? {
+        host: upstreamUrl!.hostname,
+        port: upstreamUrl!.port ? Number(upstreamUrl!.port) : 80,
+        method,
+        path: targetUrl.toString(),
+        headers: forwardHeaders
+      }
+    : {
+        host: targetUrl.hostname,
+        port: targetUrl.port ? Number(targetUrl.port) : 80,
+        method,
+        path: targetUrl.pathname + targetUrl.search,
+        headers: forwardHeaders,
+        // On force la connexion vers l'IP déjà résolue par notre cache DNS,
+        // pour éviter une seconde résolution redondante côté Node.
+        lookup: (_hostname, _opts, cb) => {
+          if (dnsResult.records.length > 0) cb(null, dnsResult.records[0].value, 4)
+          else cb(new Error('DNS: aucun enregistrement A'), '', 4)
         }
-      : {
-          host: targetUrl.hostname,
-          port: targetUrl.port ? Number(targetUrl.port) : 80,
-          method,
-          path: targetUrl.pathname + targetUrl.search,
-          headers: forwardHeaders,
-          // On force la connexion vers l'IP déjà résolue par notre cache DNS,
-          // pour éviter une seconde résolution redondante côté Node.
-          lookup: (_hostname, _opts, cb) => {
-            if (dnsResult.records.length > 0) cb(null, dnsResult.records[0].value, 4)
-            else cb(new Error('DNS: aucun enregistrement A'), '', 4)
-          }
-        }
+      }
 
+  // Latence simulée : appliquée avant d'ouvrir la connexion vers l'origine,
+  // pour retarder l'ensemble de l'échange (cf. panneau Proxy > Simulation réseau).
+  if (runtimeSettings.simulatedLatencyMs > 0) await delay(runtimeSettings.simulatedLatencyMs)
+
+  return new Promise((resolve) => {
     let tConnect = tDns
     const req = http.request(options, (res) => {
       let tFirstByte = 0
@@ -328,8 +332,6 @@ function forwardToOrigin(
         timing: { ...emptyTiming(), total: Date.now() - t0 }
       })
     })
-
-    if (runtimeSettings.simulatedLatencyMs > 0) await delay(runtimeSettings.simulatedLatencyMs)
 
     if (method !== 'GET' && method !== 'HEAD') {
       clientReq.pipe(req)
@@ -383,7 +385,6 @@ async function finishFreshResponse(
   }
 
   const decision = httpCache.isCacheable(method, upstream.status, responseHeaders)
-  let badge: 'MISS' | 'STALE' = 'MISS'
   if (cacheKeyIfCacheable && decision.cacheable && !upstream.truncated) {
     cacheStore.putEntry({
       key: cacheKeyIfCacheable,
@@ -420,7 +421,6 @@ async function finishFreshResponse(
     startedAt: new Date(startedAt).toISOString(),
     blockedReason: null
   })
-  void badge
 }
 
 async function relayCachedResponse(
