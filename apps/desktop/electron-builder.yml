@@ -1,0 +1,39 @@
+appId: fr.netlens.desktop
+productName: NetLens
+directories:
+  buildResources: build
+  output: release
+
+files:
+  - out/**/*
+  - '!**/*.map'
+
+extraMetadata:
+  main: out/main/index.js
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  icon: build/icon.png
+  category: Network
+  maintainer: NetLens
+
+# Reconstruit automatiquement les modules natifs (better-sqlite3) pour
+# l'ABI Node de la version d'Electron utilisée — indispensable, sans quoi
+# l'application packagée ne démarre pas (NODE_MODULE_VERSION mismatch).
+npmRebuild: true

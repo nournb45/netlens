@@ -5,6 +5,7 @@ import { getDb, closeDb } from './db/database'
 import { loadSettings } from './settings'
 import * as tabManager from './browser/tabManager'
 import { registerNetlensProtocol } from './browser/netlensProtocol'
+import { createSplashWindow } from './browser/splash'
 import { registerIpcHandlers } from './ipc/handlers'
 import { startProxyServer, stopProxyServer } from './proxy/server'
 
@@ -30,8 +31,11 @@ protocol.registerSchemesAsPrivileged([
  */
 
 let mainWindow: BrowserWindow | null = null
+let splashWindow: BrowserWindow | null = null
 
 function createMainWindow(): void {
+  splashWindow = createSplashWindow()
+
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -41,6 +45,7 @@ function createMainWindow(): void {
     backgroundColor: '#0B0E14',
     autoHideMenuBar: true,
     title: 'NetLens',
+    icon: join(__dirname, '../../build/icon.png'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
       contextIsolation: true,
@@ -49,7 +54,11 @@ function createMainWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('ready-to-show', () => {
+    splashWindow?.close()
+    splashWindow = null
+    mainWindow?.show()
+  })
 
   // Les liens ouverts avec target="_blank" dans l'UI (pas dans un onglet
   // NetLens) sont redirigés vers le navigateur système, jamais ouverts
