@@ -2,7 +2,6 @@
   "name": "@netlens/desktop",
   "private": true,
   "version": "0.1.0",
-  "type": "module",
   "description": "NetLens — application de bureau (Electron + React)",
   "main": "./out/main/index.js",
   "author": "NetLens",

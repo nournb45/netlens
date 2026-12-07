@@ -47,12 +47,31 @@ function createMainWindow(): void {
     title: 'NetLens',
     icon: join(__dirname, '../../build/icon.png'),
     webPreferences: {
-      preload: join(__dirname, '../preload/index.mjs'),
+      // Le preload est volontairement compilé en CommonJS (index.js) :
+      // Electron refuse un preload en modules ES lorsque le renderer est
+      // en bac à sable (sandbox: true), ce qui laisserait window.api
+      // indéfini et donc une fenêtre vide.
+      preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
     }
   })
+
+  // En développement, on remonte les erreurs du renderer dans le terminal :
+  // sans cela, une erreur JavaScript au démarrage se traduit simplement par
+  // une fenêtre vide, sans aucune indication côté processus principal.
+  if (is.dev) {
+    mainWindow.webContents.on('console-message', (_e, level, message, line, sourceId) => {
+      console.log(`[renderer:${level}] ${message} (${sourceId}:${line})`)
+    })
+    mainWindow.webContents.on('did-fail-load', (_e, code, desc, failedUrl) => {
+      console.error(`[renderer] échec de chargement ${failedUrl} : ${desc} (${code})`)
+    })
+    mainWindow.webContents.on('render-process-gone', (_e, details) => {
+      console.error('[renderer] processus terminé :', details.reason)
+    })
+  }
 
   mainWindow.on('ready-to-show', () => {
     splashWindow?.close()

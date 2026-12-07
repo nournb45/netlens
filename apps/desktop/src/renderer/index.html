@@ -3,16 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <!--
-      Content-Security-Policy stricte pour le renderer (exigence sécurité
-      Electron du cahier des charges) : scripts/styles uniquement depuis
-      notre propre bundle, pas de ressources distantes chargées ici (les
-      pages web visitées vivent dans des WebContentsView séparées, pas
-      dans ce document).
+      La Content-Security-Policy est injectée ici par un plugin Vite (voir
+      electron.vite.config.ts) : stricte pour l'application empaquetée,
+      assouplie uniquement en développement, où Vite insère un script
+      INLINE (préambule React Fast Refresh) qu'une CSP stricte bloquerait,
+      ce qui laisserait la fenêtre vide.
     -->
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws:"
-    />
+    <!--NETLENS_CSP-->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NetLens</title>
   </head>

@@ -60,6 +60,23 @@ npm run lab:up        # démarre le laboratoire Docker
 npm run lab:down      # arrête le laboratoire Docker
 ```
 
+## Pièges connus (à ne pas réintroduire)
+
+- **Le paquet `apps/desktop` ne doit PAS passer en `"type": "module"`.**
+  Electron refuse de charger un script preload en modules ES lorsque le
+  renderer est en bac à sable (`sandbox: true`) : le preload doit rester
+  compilé en CommonJS (`out/preload/index.js`). Sinon `window.api` reste
+  indéfini et la fenêtre s'affiche entièrement vide, sans erreur côté
+  processus principal. (C'est pour cette raison que `postcss.config.cjs`
+  est en CommonJS.)
+- **La CSP est injectée par un plugin Vite** (`electron.vite.config.ts`),
+  pas écrite en dur dans `index.html` : stricte au build, assouplie en
+  développement, car Vite insère un script *inline* (préambule React Fast
+  Refresh) qu'une CSP stricte bloquerait — là aussi, fenêtre vide.
+- En développement, les erreurs du renderer sont remontées dans le
+  terminal (`[renderer:...]`, voir `src/main/index.ts`) : c'est le premier
+  endroit où regarder si la fenêtre est vide.
+
 ## Base de données / état
 
 Une seule base SQLite (`better-sqlite3`), créée dans
