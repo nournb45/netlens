@@ -1,0 +1,20 @@
+{
+  "name": "netlens",
+  "private": true,
+  "version": "0.1.0",
+  "description": "NetLens — Navigateur pédagogique d'analyse réseau (DNS, proxy, cache, cookies)",
+  "workspaces": [
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w apps/desktop",
+    "build": "npm run build -w apps/desktop",
+    "test": "npm run test -w apps/desktop",
+    "lint": "npm run lint -w apps/desktop",
+    "lab:up": "docker compose -f lab/docker-compose.yml up --build",
+    "lab:down": "docker compose -f lab/docker-compose.yml down -v"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
