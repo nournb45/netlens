@@ -21,6 +21,8 @@ export interface TabState {
   favicon: string | null
   /** Résumé du serveur détecté sur la ressource principale (Apache/Nginx/...) */
   serverSoftware: string | null
+  /** Ponctuel : le main demande au renderer d'afficher cet onglet (ex. window.open) */
+  focus?: boolean
 }
 
 export interface CertificateInfo {
@@ -123,6 +125,23 @@ export interface ManualRequest {
   url: string
   headers: Record<string, string>
   body: string
+  /**
+   * true (défaut) : la requête HTTP en clair transite par le proxy NetLens,
+   * donc elle apparaît aussi dans le panneau Réseau (et peut être servie par
+   * le cache). Le HTTPS part toujours en direct (voir proxyNote).
+   */
+  viaProxy?: boolean
+}
+
+/** Informations TLS lues sur la connexion HTTPS (visibles car NetLens est ici le client TLS). */
+export interface TlsInfo {
+  protocol: string | null
+  cipher: string | null
+  subject: string | null
+  issuer: string | null
+  validFrom: string | null
+  validTo: string | null
+  authorized: boolean
 }
 
 export interface ManualResponse {
@@ -132,13 +151,20 @@ export interface ManualResponse {
   body: string
   durationMs: number
   error?: string
+  /** Adresse IP réellement contactée */
+  remoteAddress?: string
+  tls?: TlsInfo
+  /** true si la requête est passée par le proxy NetLens */
+  viaProxy?: boolean
+  /** Explication quand le proxy n'a pas pu être utilisé (ex. HTTPS) */
+  proxyNote?: string
 }
 
 // ---------------------------------------------------------------------------
 // DNS
 // ---------------------------------------------------------------------------
 
-export type DnsRecordType = 'A' | 'AAAA' | 'CNAME' | 'MX' | 'NS' | 'TXT'
+export type DnsRecordType = 'A' | 'AAAA' | 'CNAME' | 'MX' | 'NS' | 'TXT' | 'SOA' | 'CAA' | 'PTR'
 
 export interface DnsRecord {
   type: DnsRecordType
@@ -169,6 +195,26 @@ export interface DnsCacheStats {
   hits: number
   misses: number
   entries: DnsCacheEntry[]
+}
+
+/** Résultat d'un type d'enregistrement dans un rapport DNS complet. */
+export interface DnsTypeResult {
+  type: DnsRecordType
+  records: DnsRecord[]
+  fromCache: boolean
+  resolutionMs: number
+  /** true si le serveur a répondu mais sans enregistrement de ce type (≠ erreur réseau) */
+  empty: boolean
+  /** Défini uniquement pour une vraie erreur (timeout, serveur injoignable...) */
+  error?: string
+}
+
+export interface DnsFullReport {
+  target: string
+  /** true si la cible est une adresse IP (on fait alors une résolution inverse PTR) */
+  isIp: boolean
+  server: string
+  types: DnsTypeResult[]
 }
 
 export type DnsServerOption = 'system' | 'google' | 'cloudflare' | 'lab'
@@ -314,4 +360,112 @@ export interface AppSettings {
   dnsServer: DnsServerOption
   proxy: ProxySettings
   cacheMaxSizeBytes: number
+}
+
+// ---------------------------------------------------------------------------
+// Tracé de route d'une URL
+// ---------------------------------------------------------------------------
+
+export type RouteStepKind =
+  | 'client'
+  | 'dns-cache'
+  | 'dns'
+  | 'proxy'
+  | 'redirect'
+  | 'intermediary'
+  | 'tls'
+  | 'origin'
+  | 'response'
+
+/** ok = observé · warning = anomalie · unobservable = impossible à voir · error = échec */
+export type RouteStepStatus = 'ok' | 'warning' | 'unobservable' | 'error'
+
+export interface RouteStep {
+  id: string
+  kind: RouteStepKind
+  /** Libellé court affiché sur la carte et dans le schéma */
+  title: string
+  /** Phrase pédagogique : ce qui se passe à cette étape */
+  explanation: string
+  /** Données réelles obtenues, sous forme de lignes « libellé : valeur » */
+  details: { label: string; value: string }[]
+  durationMs: number | null
+  status: RouteStepStatus
+}
+
+export interface RedirectHop {
+  url: string
+  status: number
+  location: string | null
+  durationMs: number
+}
+
+export interface RouteTrace {
+  inputUrl: string
+  finalUrl: string | null
+  steps: RouteStep[]
+  hops: RedirectHop[]
+  totalMs: number
+  /** Adresse IP du serveur final, utilisable pour le tracé des sauts IP */
+  finalIp: string | null
+  error?: string
+}
+
+export interface IpHop {
+  ttl: number
+  /** null quand le routeur ne répond pas (« * ») */
+  ip: string | null
+  rttMs: number[]
+}
+
+export interface IpTrace {
+  target: string
+  available: boolean
+  cancelled: boolean
+  hops: IpHop[]
+  error?: string
+}
+
+// ---------------------------------------------------------------------------
+// Sonde de cache (HTTPS inclus : NetLens est lui-même le client TLS)
+// ---------------------------------------------------------------------------
+
+export type CacheVerdict = 'HIT' | 'MISS' | 'EXPIRED' | 'REVALIDATED' | 'STALE' | 'BYPASS' | 'DYNAMIC'
+
+/** Couche de cache identifiée à partir des en-têtes d'une réponse. */
+export type CacheLayerKind = 'nginx' | 'cdn' | 'app' | 'static'
+
+export interface CacheLayerObservation {
+  layer: CacheLayerKind
+  /** Verdict lu dans un en-tête explicite ; null si la couche n'est visible que par ses règles */
+  verdict: CacheVerdict | null
+  /** Ce qui a permis de conclure (en-tête et valeur, ou règle de fraîcheur) */
+  evidence: string
+}
+
+export interface CacheProbeRequest {
+  label: string
+  url: string
+  /** true si la requête était conditionnelle (If-None-Match / If-Modified-Since) */
+  conditional: boolean
+  status: number
+  durationMs: number
+  ageSeconds: number | null
+  layers: CacheLayerObservation[]
+  /** En-têtes pertinents pour le cache, tels que reçus */
+  headers: { name: string; value: string }[]
+  error?: string
+}
+
+export interface CacheProbeResult {
+  inputUrl: string
+  finalUrl: string | null
+  requests: CacheProbeRequest[]
+  /** Fichier statique (script/feuille de style) sondé en plus de la page, s'il en existe un */
+  staticUrl: string | null
+  /** Couches vues au moins une fois, avec leur dernier verdict */
+  detected: CacheLayerObservation[]
+  /** Conseils concrets pour rendre une couche invisible observable */
+  advice: string[]
+  error?: string
 }

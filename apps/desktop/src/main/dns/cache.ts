@@ -1,6 +1,6 @@
 import type { DnsCacheEntry, DnsCacheStats, DnsLookupResult, DnsRecordType } from '@shared/types'
 import { resolveHostsOverride } from './hosts'
-import { describeCurrentServer, lookupViaSystem, queryRecordType } from './resolver'
+import { describeServerFor, lookupViaSystem, queryRecordType } from './resolver'
 
 /**
  * Cache DNS applicatif avec TTL — c'est la pièce pédagogique centrale du
@@ -64,7 +64,7 @@ export async function lookupWithCache(
     hitCount++
     return {
       hostname,
-      server: describeCurrentServer(),
+      server: describeServerFor(hostname),
       resolutionMs: Math.round((performance.now() - start) * 100) / 100,
       fromCache: true,
       records: cached.records
@@ -74,7 +74,7 @@ export async function lookupWithCache(
   missCount++
   try {
     let records = await queryRecordType(hostname, type)
-    let server = describeCurrentServer()
+    let server = describeServerFor(hostname)
 
     // 2. Repli sur le résolveur du SYSTÈME si la requête DNS pure n'a rien
     // donné pour une adresse IPv4. Indispensable : des noms comme
@@ -105,7 +105,7 @@ export async function lookupWithCache(
   } catch (err) {
     return {
       hostname,
-      server: describeCurrentServer(),
+      server: describeServerFor(hostname),
       resolutionMs: Math.round((performance.now() - start) * 100) / 100,
       fromCache: false,
       records: [],

@@ -11,6 +11,7 @@ export type SidebarSection =
   | 'lab'
   | 'scenarios'
   | 'settings'
+  | 'manual'
 
 interface AppState {
   tabs: TabState[]
@@ -23,6 +24,8 @@ interface AppState {
   settings: AppSettings | null
   networkLog: NetworkLogEntry[]
   selectedNetworkEntryId: number | null
+  /** true : les panneaux se calent automatiquement sur le site de l'onglet actif */
+  followActive: boolean
 
   setTabs: (tabs: TabState[]) => void
   upsertTab: (tab: TabState) => void
@@ -38,6 +41,7 @@ interface AppState {
   appendNetworkEntry: (entry: NetworkLogEntry) => void
   clearNetworkLog: () => void
   selectNetworkEntry: (id: number | null) => void
+  setFollowActive: (follow: boolean) => void
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -51,6 +55,7 @@ export const useAppStore = create<AppState>((set) => ({
   settings: null,
   networkLog: [],
   selectedNetworkEntryId: null,
+  followActive: true,
 
   setTabs: (tabs) => set({ tabs }),
   upsertTab: (tab) =>
@@ -73,5 +78,6 @@ export const useAppStore = create<AppState>((set) => ({
   appendNetworkEntry: (entry) =>
     set((state) => ({ networkLog: [...state.networkLog.slice(-499), entry] })),
   clearNetworkLog: () => set({ networkLog: [], selectedNetworkEntryId: null }),
-  selectNetworkEntry: (id) => set({ selectedNetworkEntryId: id })
+  selectNetworkEntry: (id) => set({ selectedNetworkEntryId: id }),
+  setFollowActive: (follow) => set({ followActive: follow })
 }))

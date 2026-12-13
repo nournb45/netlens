@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, Waypoints, Activity, HardDriveDownload, ShieldBan, Cable } from 'lucide-react'
 import type { AppSettings, HeaderRule, ProxyMode, ProxyStats, SecurityAuditResult, ServerInfo } from '@shared/types'
 import { Panel, StatTile } from '@renderer/components/ui/Panel'
 import { Button } from '@renderer/components/ui/Button'
 import { Badge } from '@renderer/components/ui/Badge'
 import { ExplainTag } from '@renderer/components/ui/ExplainTag'
+import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useAppStore } from '@renderer/store/useAppStore'
 
 const MODES: { id: ProxyMode; label: string; desc: string }[] = [
@@ -33,11 +34,15 @@ export function ProxyPage(): JSX.Element {
     return () => clearInterval(id)
   }, [])
 
+  // On relit l'analyse à chaque navigation (URL ou fin de chargement), pas seulement au changement d'onglet.
+  const activeTab = useAppStore((s) => s.tabs.find((t) => t.id === s.activeTabId))
+  const activeUrl = activeTab?.url
+  const activeLoading = activeTab?.isLoading
   useEffect(() => {
-    if (!activeTabId) return
+    if (!activeTabId || activeLoading) return
     void window.api.analyzer.serverInfo(activeTabId).then(setServerInfo)
     void window.api.analyzer.securityAudit(activeTabId).then(setAudit)
-  }, [activeTabId])
+  }, [activeTabId, activeUrl, activeLoading])
 
   async function patch(partial: Partial<AppSettings['proxy']>): Promise<void> {
     if (!settings) return
@@ -79,17 +84,19 @@ export function ProxyPage(): JSX.Element {
   if (!settings) return <></>
 
   return (
-    <div className="space-y-5">
-      <header className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Proxy local NetLens</h1>
-        <ExplainTag topic="proxy" />
-      </header>
+    <div className="nl-page space-y-5">
+      <PageHeader
+        icon={Waypoints}
+        title="Proxy — l'intermédiaire"
+        subtitle="Au lieu de parler directement aux sites, NetLens passe par un petit serveur local (le proxy, port 8888). Il voit tout ce qui passe : il peut journaliser, mettre en cache, ralentir, bloquer un domaine ou modifier des en-têtes."
+        actions={<ExplainTag topic="proxy" />}
+      />
 
       <div className="grid grid-cols-4 gap-3">
-        <StatTile label="Requêtes totales" value={stats?.totalRequests ?? 0} />
-        <StatTile label="Octets transférés" value={stats ? `${Math.round(stats.totalBytes / 1024)} Ko` : '0'} tone="accent" />
-        <StatTile label="Requêtes bloquées" value={stats?.blockedRequests ?? 0} tone="warning" />
-        <StatTile label="Connexions actives" value={stats?.activeConnections ?? 0} tone="success" />
+        <StatTile icon={Activity} label="Requêtes totales" hint="Passées par le proxy" value={stats?.totalRequests ?? 0} />
+        <StatTile icon={HardDriveDownload} label="Octets transférés" value={stats ? `${Math.round(stats.totalBytes / 1024)} Ko` : '0'} tone="accent" />
+        <StatTile icon={ShieldBan} label="Requêtes bloquées" hint="Par la liste noire" value={stats?.blockedRequests ?? 0} tone="warning" />
+        <StatTile icon={Cable} label="Connexions actives" hint="Tunnels HTTPS ouverts" value={stats?.activeConnections ?? 0} tone="success" />
       </div>
 
       <Panel title="Mode du proxy">
@@ -234,7 +241,9 @@ export function ProxyPage(): JSX.Element {
       >
         {!serverInfo && (
           <p className="p-4 text-xs text-text-subtle">
-            Naviguez vers une page en HTTP (ex. lab Docker) pour obtenir une analyse du serveur.
+            {activeUrl?.startsWith('https:')
+              ? "Site HTTPS : la connexion passe par un tunnel chiffré (CONNECT) que le proxy ne peut pas lire, donc pas d'analyse des en-têtes ici. Utilise Test manuel → Tracé de route pour en voir un aperçu."
+              : 'Naviguez vers une page en HTTP (ex. lab Docker) pour obtenir une analyse du serveur.'}
           </p>
         )}
         {serverInfo && (

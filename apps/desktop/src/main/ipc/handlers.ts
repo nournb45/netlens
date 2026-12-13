@@ -21,13 +21,20 @@ import * as proxyStats from '@main/proxy/stats'
 import { applyProxyMode } from '@main/browser/tabManager'
 import { proxyEvents } from '@main/proxy/server'
 import { sendManualRequest } from '@main/network/manualClient'
+import { lookupAllTypes } from '@main/dns/lookupAll'
+import { isValidDnsTarget } from '@main/dns/target'
+import { traceRoute } from '@main/network/routeTrace'
+import { probeCache } from '@main/network/cacheProbe'
+import { cancelIpTrace, runIpTrace } from '@main/network/ipTrace'
 import { listNetworkLog } from '@main/network/logRepository'
 import { clearNetworkLog, exportCsv, exportHar } from '@main/network/export'
 import { auditSecurityHeaders } from '@main/analyzer/securityAudit'
 import { detectServer } from '@main/analyzer/serverDetect'
 import { loadSettings, saveSettings } from '@main/settings'
 
-const VALID_DNS_TYPES: DnsRecordType[] = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT']
+const VALID_DNS_TYPES: DnsRecordType[] = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT', 'SOA', 'CAA', 'PTR']
+/** Identifiant de requête annulable : court, alphanumérique (évite toute valeur exotique côté main). */
+const REQUEST_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/
 const VALID_DNS_SERVERS: DnsServerOption[] = ['system', 'google', 'cloudflare', 'lab']
 const VALID_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
 
@@ -132,9 +139,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
       method: r.method as ManualRequest['method'],
       url: r.url as string,
       headers: isPlainObject(r.headers) ? (r.headers as Record<string, string>) : {},
-      body: typeof r.body === 'string' ? r.body : ''
+      body: typeof r.body === 'string' ? r.body : '',
+      viaProxy: typeof r.viaProxy === 'boolean' ? r.viaProxy : true
     }
-    return sendManualRequest(manual)
+    // enforceGuard : seuls http/https, et jamais de réseau interne (hors boucle locale du lab).
+    return sendManualRequest(manual, { enforceGuard: true })
   })
 
   proxyEvents.on('entry', (entry) => {
@@ -147,6 +156,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     assert(typeof hostname === 'string' && hostname.length > 0, 'hostname invalide')
     assert(VALID_DNS_TYPES.includes(type as DnsRecordType), 'type invalide')
     return dnsCache.lookupWithCache(hostname, type as DnsRecordType)
+  })
+  ipcMain.handle(IpcChannels.dnsLookupAll, (_e, target: unknown) => {
+    assert(typeof target === 'string', 'cible DNS invalide')
+    const trimmed = target.trim()
+    assert(isValidDnsTarget(trimmed), 'nom de domaine ou adresse IP invalide')
+    return lookupAllTypes(trimmed)
   })
   ipcMain.handle(IpcChannels.dnsCacheStats, () => dnsCache.getDnsCacheStats())
   ipcMain.handle(IpcChannels.dnsCacheClear, () => dnsCache.clearDnsCache())
@@ -166,6 +181,21 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     saveHostsOverrides(entries as HostsOverrideEntry[])
   })
 
+  // --- Tracé de route ------------------------------------------------------------
+  ipcMain.handle(IpcChannels.routeTrace, (_e, url: unknown) => {
+    assert(typeof url === 'string' && url.length > 0 && url.length <= 2048, 'url invalide')
+    return traceRoute(url.trim())
+  })
+  ipcMain.handle(IpcChannels.routeTraceIp, (_e, ip: unknown, requestId: unknown) => {
+    assert(typeof ip === 'string' && ip.length <= 45, 'adresse IP invalide')
+    assert(typeof requestId === 'string' && REQUEST_ID_RE.test(requestId), 'requestId invalide')
+    return runIpTrace(ip, requestId)
+  })
+  ipcMain.handle(IpcChannels.routeCancelIp, (_e, requestId: unknown) => {
+    assert(typeof requestId === 'string' && REQUEST_ID_RE.test(requestId), 'requestId invalide')
+    cancelIpTrace(requestId)
+  })
+
   // --- Cache HTTP ---------------------------------------------------------------
   ipcMain.handle(IpcChannels.cacheList, () => cacheStore.listMeta())
   ipcMain.handle(IpcChannels.cacheStats, () => cacheStore.getStats())
@@ -173,6 +203,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   ipcMain.handle(IpcChannels.cacheDeleteEntry, (_e, key: unknown) => {
     assert(typeof key === 'string', 'key invalide')
     cacheStore.deleteEntry(key)
+  })
+
+  ipcMain.handle(IpcChannels.cacheProbe, (_e, url: unknown) => {
+    assert(typeof url === 'string' && url.length > 0 && url.length <= 2048, 'url invalide')
+    return probeCache(url.trim())
   })
 
   // --- Cookies -------------------------------------------------------------------

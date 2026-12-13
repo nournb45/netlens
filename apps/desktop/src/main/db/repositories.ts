@@ -10,6 +10,27 @@ export function listHistory(limit = 200): HistoryEntry[] {
   return rows
 }
 
+/** Historique dédoublonné : une ligne par URL (la visite la plus récente), récent d'abord. */
+export function listRecentSites(limit = 500): HistoryEntry[] {
+  return getDb()
+    .prepare(
+      `SELECT id, url, title, visited_at as visitedAt FROM history
+       WHERE id IN (SELECT MAX(id) FROM history GROUP BY url)
+       ORDER BY id DESC LIMIT ?`
+    )
+    .all(limit) as HistoryEntry[]
+}
+
+export function deleteHistoryUrl(url: string): void {
+  getDb().prepare('DELETE FROM history WHERE url = ?').run(url)
+}
+
+export function updateLatestHistoryTitle(url: string, title: string): void {
+  getDb()
+    .prepare('UPDATE history SET title = ? WHERE id = (SELECT MAX(id) FROM history WHERE url = ?)')
+    .run(title, url)
+}
+
 export function searchHistory(query: string): HistoryEntry[] {
   const rows = getDb()
     .prepare(

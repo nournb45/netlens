@@ -31,18 +31,31 @@ export function getDnsServer(): DnsServerOption {
   return currentServerOption
 }
 
-function createResolver(): Resolver {
+/**
+ * "Split DNS" (redirection conditionnelle) : les domaines de la zone privée
+ * *.lab n'existent sur AUCUN serveur DNS public — seul CoreDNS (lab Docker)
+ * les connaît. Comme un résolveur d'entreprise qui envoie "*.corp" vers le
+ * DNS interne et le reste vers Internet, on route donc ces noms vers le DNS
+ * du lab quel que soit le serveur choisi dans l'interface.
+ */
+function serverOptionFor(hostname: string): DnsServerOption {
+  return hostname.toLowerCase().endsWith('.lab') ? 'lab' : currentServerOption
+}
+
+function createResolver(hostname: string): Resolver {
   const resolver = new Resolver()
-  const servers = DNS_SERVERS[currentServerOption]
+  const servers = DNS_SERVERS[serverOptionFor(hostname)]
   if (servers) resolver.setServers(servers)
   return resolver
 }
 
-/** Nom lisible du serveur DNS effectivement utilisé (pour affichage dans l'UI). */
-export function describeCurrentServer(): string {
-  const servers = DNS_SERVERS[currentServerOption]
+/** Nom lisible du serveur DNS effectivement utilisé pour ce nom (affichage UI). */
+export function describeServerFor(hostname: string): string {
+  const option = serverOptionFor(hostname)
+  const servers = DNS_SERVERS[option]
   if (!servers) return 'Système (DHCP)'
-  return `${currentServerOption} (${servers.join(', ')})`
+  const suffix = option !== currentServerOption ? ' — zone .lab (split DNS)' : ''
+  return `${option} (${servers.join(', ')})${suffix}`
 }
 
 /**
@@ -53,7 +66,7 @@ export function describeCurrentServer(): string {
  * modernes pour des raisons de sécurité (amplification DNS).
  */
 export function queryRecordType(hostname: string, type: DnsRecordType): Promise<DnsRecord[]> {
-  const resolver = createResolver()
+  const resolver = createResolver(hostname)
 
   return new Promise((resolve) => {
     const done = (records: DnsRecord[]): void => resolve(records)
@@ -80,7 +93,8 @@ export function queryRecordType(hostname: string, type: DnsRecordType): Promise<
       case 'MX':
         resolver.resolveMx(hostname, (err, records) => {
           if (err || !records) return done([])
-          done(records.map((r) => ({ type: 'MX', value: r.exchange, priority: r.priority })))
+          // MX « nul » (RFC 7505) : exchange vide, affiché « . » = ce domaine n'accepte AUCUN courrier.
+          done(records.map((r) => ({ type: 'MX', value: r.exchange === '' ? '.' : r.exchange, priority: r.priority })))
         })
         break
       case 'NS':
@@ -95,10 +109,58 @@ export function queryRecordType(hostname: string, type: DnsRecordType): Promise<
           done(records.map((r) => ({ type: 'TXT', value: r.join('') })))
         })
         break
+      case 'SOA':
+        resolver.resolveSoa(hostname, (err, soa) => {
+          if (err || !soa) return done([])
+          done([{ type: 'SOA', value: formatSoa(soa), ttl: soa.minttl }])
+        })
+        break
+      case 'CAA':
+        resolver.resolveCaa(hostname, (err, records) => {
+          if (err || !records) return done([])
+          done(records.map((r) => ({ type: 'CAA', value: formatCaa(r as unknown as Record<string, unknown>) })))
+        })
+        break
+      case 'PTR':
+        // Résolution INVERSE : on part d'une adresse IP et on cherche son nom.
+        // Pour cela, resolver.reverse() construit le nom « d.c.b.a.in-addr.arpa ».
+        resolver.reverse(hostname, (err, names) => {
+          if (err || !names) return done([])
+          done(names.map((n) => ({ type: 'PTR', value: n })))
+        })
+        break
       default:
         done([])
     }
   })
+}
+
+/**
+ * SOA (« Start Of Authority ») : fiche d'identité d'une zone DNS. Format
+ * lisible : serveur primaire, e-mail de l'admin (le @ est remplacé par un
+ * point), numéro de série, puis les délais de rafraîchissement.
+ */
+export function formatSoa(soa: {
+  nsname: string
+  hostmaster: string
+  serial: number
+  refresh: number
+  retry: number
+  expire: number
+  minttl: number
+}): string {
+  return `${soa.nsname} ${soa.hostmaster} série=${soa.serial} refresh=${soa.refresh}s retry=${soa.retry}s expire=${soa.expire}s minttl=${soa.minttl}s`
+}
+
+/**
+ * CAA (« Certification Authority Authorization ») : liste les autorités de
+ * certification autorisées à émettre un certificat TLS pour ce domaine.
+ * node:dns renvoie un objet dont la clé est la balise (issue, issuewild, iodef).
+ */
+export function formatCaa(record: Record<string, unknown>): string {
+  const tag = ['issue', 'issuewild', 'iodef'].find((t) => typeof record[t] === 'string')
+  const flags = typeof record.critical === 'number' ? record.critical : 0
+  return tag ? `${flags} ${tag} "${record[tag] as string}"` : JSON.stringify(record)
 }
 
 /**

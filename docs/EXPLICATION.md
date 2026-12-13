@@ -1987,3 +1987,33 @@ sharedSession.setProxy({ proxyRules: `http=127.0.0.1:${port};https=127.0.0.1:${p
 
 *Pourquoi :* c'est elle qui branche tout le trafic des onglets sur notre proxy.
 Sans elle, NetLens ne serait qu'un navigateur ordinaire avec une jolie interface.
+
+---
+
+## Test manuel et tracé de route
+
+Le bouton **Test manuel** (bas de la barre latérale) regroupe trois outils.
+
+1. **DNS complet** : interroge tous les types d'enregistrements d'un nom
+   (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA ; PTR pour une adresse IP) avec
+   le serveur au choix. « Aucun enregistrement » n'est pas une erreur : le
+   nom n'a simplement pas ce type.
+2. **Requêtes HTTP** : on compose une requête (méthode, en-têtes, corps) et
+   on lit la réponse annotée. Case « via proxy NetLens » : la requête
+   traverse le proxy local (visible dans Réseau, cache possible). En HTTPS
+   elle part toujours en direct, car un proxy ne verrait qu'un tunnel.
+3. **Tracé de route** : NetLens suit lui-même les redirections (10 max,
+   boucles détectées, cibles internes refusées sauf localhost / lab) et
+   reconstitue le trajet : cache DNS → serveur DNS (+ CNAME) → proxy →
+   redirections → intermédiaires (CDN / reverse proxy, devinés via les
+   en-têtes `Via`, `cf-ray`, `X-Cache`…) → TLS → origine → réponse. Un
+   `traceroute` système optionnel ajoute les sauts IP (TTL des paquets).
+
+Ce qui est « non observable » (par ex. le détail interne d'un CDN) est
+signalé comme tel plutôt qu'inventé. Un traceroute montre des routeurs,
+pas des serveurs web : les deux chemins sont complémentaires.
+
+Le **suivi du site actif** : à chaque navigation, les panneaux se filtrent
+sur l'hôte de l'onglet (comparaison sur les deux derniers libellés du nom).
+Pour un site HTTPS, un message explique que seul le tunnel CONNECT est
+visible, au lieu d'un tableau vide sans explication.

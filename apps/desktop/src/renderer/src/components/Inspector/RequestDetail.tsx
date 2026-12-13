@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { NetworkLogEntry } from '@shared/types'
+import { useEffect, useState } from 'react'
+import type { ManualResponse, NetworkLogEntry } from '@shared/types'
 import { Badge, statusTone } from '@renderer/components/ui/Badge'
 import { ExplainTag } from '@renderer/components/ui/ExplainTag'
 import { useAppStore } from '@renderer/store/useAppStore'
@@ -56,7 +56,81 @@ export function RequestDetail(): JSX.Element {
   )
 }
 
+/**
+ * Un tunnel HTTPS (CONNECT) est chiffré de bout en bout : le proxy ne voit AUCUN en-tête.
+ * Pour les montrer quand même, NetLens refait lui-même la requête en tant que client TLS
+ * (c'est la seule façon de les lire sans casser le chiffrement) et affiche la vraie réponse.
+ */
+function TunnelHeadersView({ entry }: { entry: NetworkLogEntry }): JSX.Element {
+  const url = `https://${entry.host}/`
+  const [res, setRes] = useState<ManualResponse | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => setRes(null), [entry.id])
+
+  async function load(conditional: boolean): Promise<void> {
+    setLoading(true)
+    try {
+      const first = res && conditional ? res : await window.api.network.sendManual({ method: 'GET', url, headers: {}, body: '' })
+      if (conditional) {
+        const inm = first.headers['etag']
+        const ims = first.headers['last-modified']
+        const headers: Record<string, string> = {}
+        if (inm) headers['If-None-Match'] = inm
+        else if (ims) headers['If-Modified-Since'] = ims
+        setRes(await window.api.network.sendManual({ method: 'GET', url, headers, body: '' }))
+      } else setRes(first)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const h = res?.headers ?? {}
+  return (
+    <div className="space-y-3 text-[12px] leading-relaxed">
+      <div className="rounded-md border border-warning/30 bg-warning/5 p-3 text-text-muted">
+        <b className="text-text">Pourquoi c'est vide ?</b> Cette ligne est un <b>tunnel HTTPS</b> : le navigateur a dit au proxy « ouvre-moi une
+        connexion vers <code className="font-mono">{entry.host}:443</code> », puis tout passe chiffré. Le proxy relaie des octets qu'il ne peut pas lire :
+        il n'a donc ni les en-têtes, ni le code 200/304 réels. Le « 200 » affiché ici signifie seulement « tunnel ouvert ».
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          onClick={() => void load(false)}
+          disabled={loading}
+          className="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+        >
+          {loading ? 'Requête en cours…' : 'Voir les vrais en-têtes de ' + entry.host}
+        </button>
+        {res && !res.error && (h['etag'] || h['last-modified']) && (
+          <button
+            onClick={() => void load(true)}
+            disabled={loading}
+            className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-bg-elevated disabled:opacity-50"
+          >
+            Rejouer avec If-None-Match (tester le 304)
+          </button>
+        )}
+      </div>
+      {res?.error && <p className="text-danger">Erreur : {res.error}</p>}
+      {res && !res.error && (
+        <section className="space-y-2">
+          <div className="flex items-center gap-2">
+            <Badge tone={statusTone(res.status)}>{res.status}</Badge>
+            <span className="font-medium text-text">{res.statusText}</span>
+            <span className="text-text-subtle">· {res.durationMs} ms · requête refaite par NetLens (GET {url})</span>
+          </div>
+          <HeaderList
+            headers={res.headers}
+            highlight={['cache-control', 'etag', 'last-modified', 'expires', 'age', 'set-cookie', 'cf-cache-status', 'x-vercel-cache', 'x-cache']}
+          />
+        </section>
+      )}
+    </div>
+  )
+}
+
 function HeadersView({ entry }: { entry: NetworkLogEntry }): JSX.Element {
+  if (entry.method === 'CONNECT') return <TunnelHeadersView entry={entry} />
   return (
     <div className="space-y-4 text-[11px]">
       <section>

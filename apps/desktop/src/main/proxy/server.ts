@@ -70,7 +70,7 @@ function emptyTiming(): TimingBreakdown {
   return { dns: -1, connect: -1, tls: -1, ttfb: -1, download: -1, total: 0 }
 }
 
-function insertLogEntry(entry: Omit<NetworkLogEntry, 'id'>): void {
+export function insertLogEntry(entry: Omit<NetworkLogEntry, 'id'>): void {
   const db = getDb()
   const result = db
     .prepare(
@@ -503,6 +503,16 @@ function handleConnectTunnel(req: IncomingMessage, clientSocket: net.Socket, hea
   const port = Number(portStr) || 443
   const startedAt = Date.now()
 
+  // Un socket sans écouteur 'error' fait planter tout le processus principal (exception non
+  // interceptée). Cas réel : le navigateur ferme un onglet ou change de page pendant qu'un tunnel
+  // relaie encore des octets → « write EPIPE » / ECONNRESET. On les absorbe : la connexion est
+  // simplement terminée ; le nettoyage se fait dans les gestionnaires 'close' plus bas.
+  let serverSideSocket: net.Socket | null = null
+  clientSocket.on('error', () => {
+    clientSocket.destroy()
+    serverSideSocket?.destroy()
+  })
+
   if (isBlacklisted(host)) {
     stats.recordBlocked()
     clientSocket.write('HTTP/1.1 403 Forbidden\r\n\r\n')
@@ -531,6 +541,13 @@ function handleConnectTunnel(req: IncomingMessage, clientSocket: net.Socket, hea
   }
 
   stats.connectionOpened()
+  // connectionClosed() ne doit compter qu'UNE fois, quel que soit le chemin (erreur, fermeture, 502).
+  let counted = false
+  const closeOnce = (): void => {
+    if (counted) return
+    counted = true
+    stats.connectionClosed()
+  }
 
   void (async () => {
     const t0 = Date.now()
@@ -539,13 +556,18 @@ function handleConnectTunnel(req: IncomingMessage, clientSocket: net.Socket, hea
     const targetIp = dnsResult.records[0]?.value
 
     if (!targetIp) {
-      clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n')
+      if (!clientSocket.destroyed) clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n')
       clientSocket.end()
-      stats.connectionClosed()
+      closeOnce()
       return
     }
 
     if (runtimeSettings.simulatedLatencyMs > 0) await delay(runtimeSettings.simulatedLatencyMs)
+
+    if (clientSocket.destroyed) {
+      closeOnce()
+      return
+    }
 
     const serverSocket = net.connect(port, targetIp, () => {
       const tConnect = Date.now()
@@ -571,7 +593,7 @@ function handleConnectTunnel(req: IncomingMessage, clientSocket: net.Socket, hea
 
       const finalize = (): void => {
         stats.recordRequest(bytes)
-        stats.connectionClosed()
+        closeOnce()
         insertLogEntry({
           tabId: null,
           method: 'CONNECT',
@@ -600,14 +622,22 @@ function handleConnectTunnel(req: IncomingMessage, clientSocket: net.Socket, hea
           blockedReason: null
         })
       }
-      clientSocket.on('close', finalize)
-      serverSocket.on('error', () => clientSocket.destroy())
+      // Chaque extrémité qui se ferme ferme l'autre (sinon un tunnel mort resterait ouvert).
+      clientSocket.on('close', () => {
+        serverSocket.destroy()
+        finalize()
+      })
+      serverSocket.on('close', () => clientSocket.destroy())
     })
+    serverSideSocket = serverSocket
 
     serverSocket.on('error', () => {
-      clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n')
-      clientSocket.end()
-      stats.connectionClosed()
+      // Avant l'établissement du tunnel on peut encore répondre 502 ; après, on coupe simplement.
+      if (!clientSocket.destroyed && clientSocket.writable && !serverSocket.connecting && serverSocket.bytesWritten === 0) {
+        clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n')
+      }
+      clientSocket.destroy()
+      closeOnce()
     })
   })()
 }

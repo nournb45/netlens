@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, PlayCircle } from 'lucide-react'
+import { ChevronDown, ChevronRight, PlayCircle, GraduationCap } from 'lucide-react'
 import { Panel } from '@renderer/components/ui/Panel'
 import { Button } from '@renderer/components/ui/Button'
+import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useAppStore, type SidebarSection } from '@renderer/store/useAppStore'
 
 interface Scenario {
@@ -95,11 +96,12 @@ export function ScenariosPage(): JSX.Element {
   }
 
   return (
-    <div className="space-y-5">
-      <header>
-        <h1 className="text-lg font-semibold">Scénarios guidés</h1>
-        <p className="text-sm text-text-muted">À suivre pas à pas pendant la soutenance.</p>
-      </header>
+    <div className="nl-page space-y-5">
+      <PageHeader
+        icon={GraduationCap}
+        title="Scénarios guidés"
+        subtitle="Six mini-expériences à suivre pas à pas : chacune te dit quoi cliquer et ce que tu dois observer. Le bouton « Lancer » ouvre directement la bonne page."
+      />
 
       <div className="space-y-2">
         {SCENARIOS.map((s, i) => (

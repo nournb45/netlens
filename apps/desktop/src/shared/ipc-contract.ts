@@ -6,16 +6,20 @@ import type {
   CertificateInfo,
   CookieEntry,
   DnsCacheStats,
+  DnsFullReport,
   DnsLookupResult,
   DnsServerOption,
   HeaderRule,
   HistoryEntry,
   HostsOverrideEntry,
+  IpTrace,
   LayoutRect,
   ManualRequest,
   ManualResponse,
   NetworkLogEntry,
   ProxyStats,
+  RouteTrace,
+  CacheProbeResult,
   SecurityAuditResult,
   ServerInfo,
   TabState
@@ -58,17 +62,24 @@ export const IpcChannels = {
 
   // DNS
   dnsLookup: 'dns:lookup',
+  dnsLookupAll: 'dns:lookup-all',
   dnsCacheStats: 'dns:cache-stats',
   dnsCacheClear: 'dns:cache-clear',
   dnsSetServer: 'dns:set-server',
   dnsHostsList: 'dns:hosts-list',
   dnsHostsSave: 'dns:hosts-save',
 
+  // Tracé de route
+  routeTrace: 'route:trace',
+  routeTraceIp: 'route:trace-ip',
+  routeCancelIp: 'route:cancel-ip',
+
   // Cache HTTP
   cacheList: 'cache:list',
   cacheStats: 'cache:stats',
   cacheClear: 'cache:clear',
   cacheDeleteEntry: 'cache:delete-entry',
+  cacheProbe: 'cache:probe',
 
   // Cookies
   cookieList: 'cookies:list',
@@ -128,17 +139,28 @@ export interface NetLensApi {
   }
   dns: {
     lookup: (hostname: string, type: string) => Promise<DnsLookupResult>
+    /** Rapport complet : A, AAAA, CNAME, MX, NS, TXT, SOA, CAA (ou PTR si la cible est une IP) */
+    lookupAll: (target: string) => Promise<DnsFullReport>
     cacheStats: () => Promise<DnsCacheStats>
     cacheClear: () => Promise<void>
     setServer: (server: DnsServerOption) => Promise<void>
     hostsList: () => Promise<HostsOverrideEntry[]>
     hostsSave: (entries: HostsOverrideEntry[]) => Promise<void>
   }
+  route: {
+    /** Reconstitue le chemin d'une URL (DNS, proxy, redirections, CDN, origine) */
+    trace: (url: string) => Promise<RouteTrace>
+    /** Sauts IP (traceroute système) vers une adresse déjà résolue ; annulable via requestId */
+    traceIp: (ip: string, requestId: string) => Promise<IpTrace>
+    cancelIp: (requestId: string) => Promise<void>
+  }
   cache: {
     list: () => Promise<CacheEntryMeta[]>
     stats: () => Promise<CacheStats>
     clear: () => Promise<void>
     deleteEntry: (key: string) => Promise<void>
+    /** Sonde de cache d'une URL (HTTP ou HTTPS) : MISS / HIT / EXPIRED / REVALIDATED par couche */
+    probe: (url: string) => Promise<CacheProbeResult>
   }
   cookies: {
     list: () => Promise<CookieEntry[]>

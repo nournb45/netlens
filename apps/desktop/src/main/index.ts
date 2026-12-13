@@ -1,4 +1,4 @@
-import { app, BrowserWindow, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, Menu, protocol, session, shell } from 'electron'
 import { join } from 'node:path'
 import { is } from './utils/env'
 import { getDb, closeDb } from './db/database'
@@ -29,6 +29,14 @@ protocol.registerSchemesAsPrivileged([
  *    bac à sable OS natif de Chromium, avec un minimum de privilèges.
  *  - preload minimal, typé via contextBridge (voir src/preload/index.ts).
  */
+
+// Filet de sécurité : une erreur réseau tardive (EPIPE, ECONNRESET sur un socket déjà fermé par le
+// navigateur) ne doit jamais ouvrir la boîte « A JavaScript error occurred in the main process ».
+// Toute autre exception reste visible dans le terminal.
+process.on('uncaughtException', (err: NodeJS.ErrnoException) => {
+  const benign = ['EPIPE', 'ECONNRESET', 'ERR_STREAM_DESTROYED', 'ECONNABORTED']
+  console.error(benign.includes(err.code ?? '') ? `[réseau ignoré] ${err.code}: ${err.message}` : err)
+})
 
 let mainWindow: BrowserWindow | null = null
 let splashWindow: BrowserWindow | null = null
@@ -98,6 +106,17 @@ function createMainWindow(): void {
 
   const settings = loadSettings()
   tabManager.applyProxyMode(settings.proxy.mode, settings.proxy.port)
+
+  // Menu minimal SANS le rôle « Reload » : par défaut, Cmd+R recharge l'INTERFACE React de NetLens
+  // (la fenêtre principale) et non la page web de l'onglet. Le rechargement de la page est géré
+  // par NetLens lui-même (bouton, raccourci dans l'interface, et dans chaque onglet).
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+      { role: 'editMenu' as const },
+      { role: 'windowMenu' as const }
+    ])
+  )
   startProxyServer(settings.proxy.port)
 
   // Premier onglet ouvert automatiquement sur la page d'accueil NetLens.

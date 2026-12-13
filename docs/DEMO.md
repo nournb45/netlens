@@ -64,8 +64,37 @@ répondent (panneau **Lab** → « Vérifier l'état »).
 - Inspecteur → en-tête `Set-Cookie` sur la réponse de connexion.
 - Panneau **Cookies** : attributs `HttpOnly` (session) vs cookie de panier
   non protégé, distinction first/third-party.
+- Page **Labo cookies** (`http://shop.lab:8083/cookies`) : 9 modèles de
+  cookies (session, Max-Age, HttpOnly, SameSite, Path, Domain…), un
+  formulaire pour fabriquer le sien, un compteur, un cookie de thème, une
+  zone `/admin/` (cookie limité par `Path`) et un pixel tiers. Chaque clic
+  montre l'en-tête `Set-Cookie` exact envoyé et ce que le serveur reçoit.
 
-## 8. Conclusion (30 s)
+## 8. Tracé de route (1 min 30) — bouton « Test manuel »
+
+- Ouvrir une page du lab (`http://nginx.lab:8082/apache/`) : les panneaux
+  DNS, Réseau, Cache, Cookies et Proxy se calent **automatiquement** sur
+  l'hôte (bandeau « Site actif », bouton Détacher / Rattacher).
+- Tout en bas de la barre latérale : **Test manuel** → onglet **Tracé de route**.
+- Saisir `http://google.com` : le schéma montre Navigateur → cache DNS →
+  serveur DNS → proxy → redirections (HTTP → HTTPS → www) → TLS → serveur
+  → réponse, avec durée et données réelles à chaque étape.
+- Saisir `http://nginx.lab:8082/apache/` : on voit le reverse proxy Nginx
+  (en-têtes `Server`, `X-Cache-Status`, `X-Served-By`) devant Apache.
+- Cliquer « Lancer le traceroute » : routeurs traversés (annulable ; les
+  `*` sont des routeurs silencieux, pas une erreur). Les étapes que le
+  client ne peut pas voir sont marquées « non observable ».
+- Onglet **Test du cache** : sonde une URL (HTTPS compris) avec 2 accès +
+  1 requête conditionnelle, sur la page et sur un fichier statique, et
+  donne un verdict par couche (Nginx, CDN, Redis/application, statique) :
+  MISS → HIT → REVALIDATED. Une couche sans en-tête est « non observable »
+  (ajouter `X-Cache-Status` côté Nginx, `X-Redis-Cache` côté application).
+- Onglet DNS complet : un schéma « chemin de résolution » ordonne
+  cache → CNAME → A → AAAA → connexion.
+- Onglets voisins : **DNS complet** (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA,
+  PTR) et **Requêtes HTTP** (GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS).
+
+## 9. Conclusion (30 s)
 
 - Rappeler les limites assumées (HTTPS non déchiffré, mise en mémoire
   tampon des corps) et pourquoi elles sont acceptables pour un outil

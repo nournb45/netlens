@@ -11,6 +11,8 @@ import { CookiesPage } from '@renderer/pages/CookiesPage'
 import { ProxyPage } from '@renderer/pages/ProxyPage'
 import { LabPage } from '@renderer/pages/LabPage'
 import { ScenariosPage } from '@renderer/pages/ScenariosPage'
+import { ManualTestPage } from '@renderer/pages/ManualTestPage'
+import { SiteBanner } from '@renderer/components/SiteBanner'
 import { SettingsPage } from '@renderer/pages/SettingsPage'
 
 export default function App(): JSX.Element {
@@ -45,7 +47,13 @@ export default function App(): JSX.Element {
       document.documentElement.setAttribute('data-theme', loadedSettings.theme)
     })()
 
-    const unsubTabs = window.api.tabs.onEvent((tab) => upsertTab(tab))
+    const unsubTabs = window.api.tabs.onEvent((tab) => {
+      upsertTab(tab)
+      if (tab.focus) {
+        setActiveTabId(tab.id)
+        setSection('navigation')
+      }
+    })
     const unsubNetwork = window.api.network.onEntry((entry) => appendNetworkEntry(entry))
     return () => {
       unsubTabs()
@@ -104,6 +112,7 @@ export default function App(): JSX.Element {
             </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-auto p-6">
+              {['dns', 'cache', 'cookies', 'proxy'].includes(section) && <SiteBanner />}
               {section === 'dns' && <DnsPage />}
               {section === 'cache' && <CachePage />}
               {section === 'cookies' && <CookiesPage />}
@@ -111,6 +120,7 @@ export default function App(): JSX.Element {
               {section === 'lab' && <LabPage />}
               {section === 'scenarios' && <ScenariosPage />}
               {section === 'settings' && <SettingsPage />}
+              {section === 'manual' && <ManualTestPage />}
             </div>
           )}
         </main>

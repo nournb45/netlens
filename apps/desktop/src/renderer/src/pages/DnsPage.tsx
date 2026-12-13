@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Search, Trash2, Plus } from 'lucide-react'
-import type { DnsCacheStats, DnsLookupResult, DnsRecordType, DnsServerOption, HostsOverrideEntry } from '@shared/types'
+import { Search, Trash2, Plus, Globe2, Zap, Timer, Layers } from 'lucide-react'
+import type { DnsFullReport as FullReport, DnsCacheStats, DnsLookupResult, DnsRecordType, DnsServerOption, HostsOverrideEntry } from '@shared/types'
 import { Panel, StatTile } from '@renderer/components/ui/Panel'
 import { Button } from '@renderer/components/ui/Button'
 import { ExplainTag } from '@renderer/components/ui/ExplainTag'
+import { PageHeader, TryBar } from '@renderer/components/ui/PageHeader'
 import { useAppStore } from '@renderer/store/useAppStore'
+import { useActiveSite } from '@renderer/lib/useActiveSite'
+import { DnsFullReport } from '@renderer/components/dns/DnsFullReport'
 
 const RECORD_TYPES: DnsRecordType[] = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT']
 const SERVERS: { id: DnsServerOption; label: string }[] = [
@@ -23,6 +26,26 @@ export function DnsPage(): JSX.Element {
   const [loading, setLoading] = useState(false)
   const [cacheStats, setCacheStats] = useState<DnsCacheStats | null>(null)
   const [hosts, setHosts] = useState<HostsOverrideEntry[]>([])
+  const { site, following } = useActiveSite()
+  const [siteReport, setSiteReport] = useState<FullReport | null>(null)
+  const followedHost = following && site ? site.host : null
+
+  // Suivi automatique : à chaque changement de site (y compris après redirection),
+  // on pré-remplit le champ et on interroge tous les types d'enregistrements.
+  useEffect(() => {
+    if (!followedHost) {
+      setSiteReport(null)
+      return
+    }
+    setHostname(followedHost)
+    let cancelled = false
+    void window.api.dns.lookupAll(followedHost).then((r) => {
+      if (!cancelled) setSiteReport(r)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [followedHost])
 
   async function refreshCache(): Promise<void> {
     setCacheStats(await window.api.dns.cacheStats())
@@ -64,13 +87,51 @@ export function DnsPage(): JSX.Element {
   }
 
   return (
-    <div className="space-y-5">
-      <header className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Module DNS</h1>
-        <ExplainTag topic="dns" />
-      </header>
+    <div className="nl-page space-y-5">
+      <PageHeader
+        icon={Globe2}
+        title="DNS — de nom à adresse IP"
+        subtitle="Avant de contacter un site, le navigateur doit traduire son nom (apache.lab) en adresse IP. Ici tu interroges un serveur DNS toi-même et tu vois le cache (TTL) à l'œuvre."
+        actions={<ExplainTag topic="dns" />}
+      />
 
-      <Panel title="Serveur DNS">
+      <TryBar label="Essayer en 1 clic">
+        {[
+          ['apache.lab', 'Domaine du lab'],
+          ['nginx.lab', 'Domaine du lab'],
+          ['example.com', 'Vrai domaine']
+        ].map(([h, d]) => (
+          <button
+            key={h}
+            onClick={() => {
+              setHostname(h)
+              setType('A')
+              void window.api.dns.lookup(h, 'A').then((r) => {
+                setResult(r)
+                void refreshCache()
+              })
+            }}
+            className="nl-focus-ring rounded-md border border-border bg-bg-surface px-3 py-1.5 text-xs font-medium hover:border-accent"
+          >
+            <span className="font-mono">{h}</span> <span className="text-text-subtle">· {d}</span>
+          </button>
+        ))}
+        <span className="text-xs text-text-subtle">Clique deux fois sur le même : la 2<sup>e</sup> réponse vient du cache.</span>
+      </TryBar>
+
+      {followedHost && (
+        <Panel title={`DNS de ${followedHost} (tous les types)`}>
+          <div className="p-4">
+            {siteReport ? <DnsFullReport report={siteReport} /> : <p className="text-xs text-text-muted">Analyse en cours…</p>}
+          </div>
+        </Panel>
+      )}
+
+      <Panel title="Quel serveur DNS interroger ?">
+        <p className="px-4 pt-3 text-xs text-text-muted">
+          Les noms en <code className="text-accent-secondary">.lab</code> n'existent que dans le DNS du lab Docker : NetLens les envoie
+          automatiquement là-bas (« split DNS »), quel que soit ton choix ci-dessous.
+        </p>
         <div className="flex flex-wrap gap-2 p-4">
           {SERVERS.map((s) => (
             <button
@@ -167,9 +228,9 @@ export function DnsPage(): JSX.Element {
         }
       >
         <div className="grid grid-cols-3 gap-3 p-4">
-          <StatTile label="Hits" value={cacheStats?.hits ?? 0} tone="success" />
-          <StatTile label="Misses" value={cacheStats?.misses ?? 0} tone="warning" />
-          <StatTile label="Entrées actives" value={cacheStats?.entries.length ?? 0} tone="accent" />
+          <StatTile icon={Zap} label="Hits" hint="Réponses servies sans réseau" value={cacheStats?.hits ?? 0} tone="success" />
+          <StatTile icon={Timer} label="Misses" hint="Vraies requêtes au serveur DNS" value={cacheStats?.misses ?? 0} tone="warning" />
+          <StatTile icon={Layers} label="Entrées actives" hint="Noms encore valides (TTL)" value={cacheStats?.entries.length ?? 0} tone="accent" />
         </div>
         <div className="max-h-56 overflow-auto border-t border-border">
           <table className="w-full text-left text-xs">

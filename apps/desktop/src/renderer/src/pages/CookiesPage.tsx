@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, Cookie, ShoppingBag } from 'lucide-react'
 import type { CookieEntry } from '@shared/types'
 import { Panel } from '@renderer/components/ui/Panel'
 import { Badge } from '@renderer/components/ui/Badge'
 import { Button } from '@renderer/components/ui/Button'
 import { ExplainTag } from '@renderer/components/ui/ExplainTag'
+import { PageHeader, TryBar } from '@renderer/components/ui/PageHeader'
+import { EmptyState } from '@renderer/components/ui/EmptyState'
+import { openInTab } from '@renderer/lib/openInTab'
 import { useAppStore } from '@renderer/store/useAppStore'
+import { useActiveSite } from '@renderer/lib/useActiveSite'
+import { sameSite } from '@renderer/lib/site'
 
 export function CookiesPage(): JSX.Element {
-  const [cookies, setCookies] = useState<CookieEntry[]>([])
+  const [allCookies, setCookies] = useState<CookieEntry[]>([])
+  const { site, following } = useActiveSite()
+  const [showAll, setShowAll] = useState(false)
+  const siteFilter = following && site && !showAll ? site : null
+  const cookies = siteFilter ? allCookies.filter((c) => sameSite(c.domain, siteFilter.host)) : allCookies
   const settings = useAppStore((s) => s.settings)
   const setSettings = useAppStore((s) => s.setSettings)
 
@@ -46,14 +55,27 @@ export function CookiesPage(): JSX.Element {
   }, {})
 
   return (
-    <div className="space-y-5">
-      <header className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Gestionnaire de cookies</h1>
-        <div className="flex items-center gap-2">
-          <ExplainTag topic="cookies" />
-          <ExplainTag topic="cookieAttributes" />
-        </div>
-      </header>
+    <div className="nl-page space-y-5">
+      <PageHeader
+        icon={Cookie}
+        title="Cookies — la mémoire du site"
+        subtitle="Un cookie est un petit texte que le serveur te confie (en-tête Set-Cookie) et que ton navigateur lui renvoie à chaque visite : c'est ainsi qu'un site te reconnaît, garde ton panier ou te suit d'un site à l'autre."
+        actions={
+          <>
+            <ExplainTag topic="cookies" />
+            <ExplainTag topic="cookieAttributes" />
+          </>
+        }
+      />
+
+      <TryBar label="Obtenir des cookies">
+        <Button size="sm" variant="primary" icon={<ShoppingBag size={13} />} onClick={() => void openInTab('http://shop.lab:8083/', { inspector: true })}>
+          Ouvrir la boutique shop.lab
+        </Button>
+        <span className="text-xs text-text-subtle">
+          Clique sur « Se connecter » puis « Ajouter un article » : reviens ici, un cookie <code>session</code> (HttpOnly) et un cookie <code>cart_id</code> sont apparus.
+        </span>
+      </TryBar>
 
       <Panel title="Protection de la vie privée">
         <div className="flex items-center justify-between p-4">
@@ -81,11 +103,18 @@ export function CookiesPage(): JSX.Element {
       </Panel>
 
       <Panel
-        title={`Cookies stockés (${cookies.length})`}
+        title={siteFilter ? `Cookies de ${siteFilter.host} (${cookies.length})` : `Cookies stockés (${cookies.length})`}
         actions={
-          <Button size="sm" variant="ghost" icon={<Plus size={13} />} onClick={() => void addCookie()}>
-            Ajouter manuellement
-          </Button>
+          <div className="flex items-center gap-2">
+            {following && site && (
+              <Button size="sm" variant="ghost" onClick={() => setShowAll(!showAll)}>
+                {showAll ? 'Filtrer sur le site' : `Tout afficher (${allCookies.length})`}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" icon={<Plus size={13} />} onClick={() => void addCookie()}>
+              Ajouter manuellement
+            </Button>
+          </div>
         }
       >
         {Object.entries(byDomain).map(([domain, list]) => (
@@ -126,9 +155,15 @@ export function CookiesPage(): JSX.Element {
           </div>
         ))}
         {cookies.length === 0 && (
-          <p className="p-4 text-xs text-text-subtle">
-            Aucun cookie observé. Visitez l'API de démonstration du lab (pose un cookie de session et de panier).
-          </p>
+          <EmptyState
+            icon={Cookie}
+            title={siteFilter ? `Aucun cookie pour ${siteFilter.host}` : "Aucun cookie pour l'instant"}
+            description={siteFilter?.isHttps ? `${siteFilter.host} est en HTTPS : ses en-têtes (dont Set-Cookie) sont chiffrés dans le tunnel, NetLens ne peut donc pas les voir. Les cookies se démontrent sur la boutique HTTP du lab.` : `NetLens ne voit que les cookies posés par des sites en HTTP clair (pas HTTPS, dont les en-têtes sont chiffrés). La boutique du lab en pose deux, avec des protections différentes.`}
+          >
+            <Button size="sm" variant="primary" onClick={() => void openInTab('http://shop.lab:8083/', { inspector: true })}>
+              Ouvrir shop.lab
+            </Button>
+          </EmptyState>
         )}
       </Panel>
     </div>

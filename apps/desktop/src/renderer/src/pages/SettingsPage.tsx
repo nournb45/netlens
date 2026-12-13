@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Moon, Sun, Trash2 } from 'lucide-react'
+import { Moon, Sun, Trash2, Settings } from 'lucide-react'
 import type { BookmarkEntry, HistoryEntry } from '@shared/types'
 import { Panel } from '@renderer/components/ui/Panel'
 import { Button } from '@renderer/components/ui/Button'
+import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useAppStore } from '@renderer/store/useAppStore'
 
 export function SettingsPage(): JSX.Element {
@@ -33,10 +34,8 @@ export function SettingsPage(): JSX.Element {
   if (!settings) return <></>
 
   return (
-    <div className="space-y-5">
-      <header>
-        <h1 className="text-lg font-semibold">Paramètres</h1>
-      </header>
+    <div className="nl-page space-y-5">
+      <PageHeader icon={Settings} title="Paramètres" subtitle="Apparence, position de l'inspecteur et préférences de NetLens." />
 
       <Panel title="Apparence">
         <div className="flex items-center gap-2 p-4">

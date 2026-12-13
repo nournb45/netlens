@@ -54,17 +54,24 @@ const api: NetLensApi = {
   },
   dns: {
     lookup: (hostname, type) => ipcRenderer.invoke(IpcChannels.dnsLookup, hostname, type),
+    lookupAll: (target) => ipcRenderer.invoke(IpcChannels.dnsLookupAll, target),
     cacheStats: () => ipcRenderer.invoke(IpcChannels.dnsCacheStats),
     cacheClear: () => ipcRenderer.invoke(IpcChannels.dnsCacheClear),
     setServer: (server) => ipcRenderer.invoke(IpcChannels.dnsSetServer, server),
     hostsList: () => ipcRenderer.invoke(IpcChannels.dnsHostsList),
     hostsSave: (entries) => ipcRenderer.invoke(IpcChannels.dnsHostsSave, entries)
   },
+  route: {
+    trace: (url) => ipcRenderer.invoke(IpcChannels.routeTrace, url),
+    traceIp: (ip, requestId) => ipcRenderer.invoke(IpcChannels.routeTraceIp, ip, requestId),
+    cancelIp: (requestId) => ipcRenderer.invoke(IpcChannels.routeCancelIp, requestId)
+  },
   cache: {
     list: () => ipcRenderer.invoke(IpcChannels.cacheList),
     stats: () => ipcRenderer.invoke(IpcChannels.cacheStats),
     clear: () => ipcRenderer.invoke(IpcChannels.cacheClear),
-    deleteEntry: (key) => ipcRenderer.invoke(IpcChannels.cacheDeleteEntry, key)
+    deleteEntry: (key) => ipcRenderer.invoke(IpcChannels.cacheDeleteEntry, key),
+    probe: (url) => ipcRenderer.invoke(IpcChannels.cacheProbe, url)
   },
   cookies: {
     list: () => ipcRenderer.invoke(IpcChannels.cookieList),
